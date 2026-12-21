@@ -94,7 +94,10 @@ class Installer {
   getPlatform(chromedriverVersion) {
     const thePlatform = process.platform;
     if (thePlatform === 'linux') {
-      if (process.arch === 'arm64' || process.arch === 's390x' || process.arch === 'x64') {
+      if (process.arch === 'arm64') {
+        // Chrome for Testing first published linux-arm64 drivers in 153.0.8001.0.
+        return compareVersions(chromedriverVersion, '153.0.8001.0') < 0 ? 'linux64' : 'linux-arm64';
+      } else if (process.arch === 's390x' || process.arch === 'x64') {
         return 'linux64';
       } else if (process.arch === 'riscv64') {
         // Check if --chromedriver_filepath is provided via env vars
