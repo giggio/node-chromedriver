@@ -51,6 +51,11 @@ describe("install", () => {
     ["win32", "x86", "114.0.0", "win32"],
     ["win32", "x64", "114.0.0", "win32"],
     ["linux", "arm64", "114.0.0", "linux64"],
+    ["linux", "arm64", "153.0.8000.0", "linux64"],
+    ["linux", "arm64", "153.0.8001.0", "linux-arm64"],
+    ["linux", "arm64", "158.0.8127.88", "linux-arm64"],
+    ["linux", "x64", "158.0.8127.88", "linux64"],
+    ["linux", "s390x", "158.0.8127.88", "linux64"],
   ])("finds platform for %s/%s, version %s is %s", (platform, arch, version, result) => {
     // @ts-expect-error String works
     mockProcess.platform = platform;
