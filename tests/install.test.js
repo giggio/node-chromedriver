@@ -1,3 +1,8 @@
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { Readable } = require("node:stream");
+const axios = require("axios");
 const process = require("node:process");
 const console = require("node:console");
 
@@ -31,6 +36,21 @@ describe("install", () => {
   });
   afterEach(() => jest.resetAllMocks());
   afterAll(() => jest.restoreAllMocks());
+  it("rejects a download interrupted after the first chunk", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chromedriver-"));
+    const error = new Error("connection reset");
+    const data = Readable.from((async function* () {
+      yield Buffer.from("partial");
+      throw error;
+    })());
+    const request = jest.spyOn(axios, "request").mockResolvedValue({ data });
+    try {
+      await expect(installer.requestBinary({}, path.join(dir, "driver.zip"))).rejects.toBe(error);
+    } finally {
+      request.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("platform linux not x64 fails", () => {
     mockProcess.platform = "linux";
     // @ts-expect-error This is on purpose
