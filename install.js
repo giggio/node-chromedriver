@@ -8,12 +8,10 @@ const path = require('node:path');
 const child_process = require('node:child_process');
 const os = require('node:os');
 const { ProxyAgent } = require('proxy-agent');
-const { promisify } = require('node:util');
-const { finished } = require('node:stream');
+const { finished, pipeline } = require('node:stream/promises');
 const AdmZip = require("adm-zip");
 const { getChromeVersion } = require('@testim/chrome-version');
 const { compareVersions } = require('compare-versions');
-const finishedAsync = promisify(finished);
 const process = require('node:process');
 const console = require('node:console');
 
@@ -346,7 +344,6 @@ class Installer {
    * @param {string} filePath
    */
   async requestBinary(requestOptions, filePath) {
-    const outFile = fs.createWriteStream(filePath);
     let response;
     try {
       response = await axios.request({ responseType: 'stream', ...requestOptions });
@@ -358,7 +355,7 @@ class Installer {
         if (error.response.data) {
           error.response.data.on('data', data => errorData += data.toString('utf8'));
           try {
-            await finishedAsync(error.response.data);
+            await finished(error.response.data);
           } catch (error) {
             console.error('Error downloading entire response:', error);
           }
@@ -377,11 +374,7 @@ class Installer {
       }
     });
     response.data.on('end', () => console.log('Received ' + Math.floor(count / 1024) + 'K total.'));
-    const pipe = response.data.pipe(outFile);
-    await new Promise((resolve, reject) => {
-      pipe.on('finish', resolve);
-      pipe.on('error', reject);
-    });
+    await pipeline(response.data, fs.createWriteStream(filePath));
   }
 
   /**
