@@ -88,4 +88,15 @@ describe("install", () => {
       expect(mockConsole.error.mock.calls).toHaveLength(0);
     },
   );
+  it.each([
+    [undefined, true],
+    ["true", true],
+    ["", false],
+    ["false", false],
+  ])("with npm_config_strict_ssl as %j certificate validation is %s", (strictSsl, rejectUnauthorized) => {
+    const { ProxyAgent } = require("proxy-agent");
+    mockProcess.env = { NODE_ENV: "test", npm_config_strict_ssl: strictSsl };
+    installer.getRequestOptions("https://localhost/file.zip");
+    expect(ProxyAgent).toHaveBeenCalledWith(expect.objectContaining({ rejectUnauthorized }));
+  });
 });

@@ -267,8 +267,10 @@ class Installer {
         }
         console.log('Using npmconf cafile.');
       }
+      // npm 7+ only sets this variable when strict-ssl is not the default (true), and sets it to '' when it is false.
+      const strictSsl = !['', 'false'].includes(process.env.npm_config_strict_ssl ?? 'true');
       options.httpsAgent = new ProxyAgent({
-        rejectUnauthorized: !!process.env.npm_config_strict_ssl,
+        rejectUnauthorized: strictSsl,
         ca: ca
       });
       options.proxy = false;
