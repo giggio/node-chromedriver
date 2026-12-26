@@ -1,6 +1,6 @@
 {
   "name": "chromedriver",
-  "version": "159.0.3",
+  "version": "159.0.4",
   "keywords": [
     "chromedriver",
     "selenium"
@@ -32,9 +32,9 @@
   "dependencies": {
     "@testim/chrome-version": "^1.1.4",
     "adm-zip": "^0.6.0",
-    "axios": "^1.19.0",
+    "axios": "^1.23.0",
     "compare-versions": "^6.1.1",
-    "proxy-agent": "^8.0.2",
+    "proxy-agent": "^8.0.4",
     "proxy-from-env": "^2.1.0",
     "tcp-port-used": "^1.0.3"
   },
@@ -48,7 +48,7 @@
     "@types/semver": "^7.7.1",
     "@types/tcp-port-used": "^1.0.4",
     "eslint": "^10.6.0",
-    "globals": "^17.7.0",
+    "globals": "^17.15.1",
     "jest": "^30.4.2",
     "jest-junit": "^17.0.0",
     "semver": "^7.8.5",
