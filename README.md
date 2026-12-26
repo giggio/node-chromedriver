@@ -105,6 +105,18 @@ Another option is to use PATH variable `CHROMEDRIVER_FORCE_DOWNLOAD`.
 CHROMEDRIVER_FORCE_DOWNLOAD=true npm install chromedriver
 ```
 
+The first of these directories that is writable is used:
+
+1. The one in `npm_config_tmp`.
+2. The one in `XDG_CACHE_HOME`, or `~/.cache` if the variable is not set and the
+   directory exists and belongs to the current user.
+3. The operating system temp directory, like `/tmp`.
+4. `tmp` in the package directory.
+
+If every user can write to the directory, as in `/tmp`, only a private
+sub-directory of it, `chromedriver-<user id>`, is used. A binary placed directly in
+`/tmp` is ignored, use [a custom binaries file](#custom-binaries-file) instead.
+
 ### Custom binaries url
 
 This allows you to use your own endpoints for metadata and binaries. It is useful in air gapped

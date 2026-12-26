@@ -217,13 +217,55 @@ class Installer {
   }
 
   /**
+   * The XDG default for when XDG_CACHE_HOME is not set.
+   * @returns {string | undefined}
+   */
+  getUserCacheDirectory() {
+    try {
+      const cacheDir = path.join(os.homedir(), '.cache');
+      const stat = fs.statSync(cacheDir);
+      const uid = process.geteuid?.();
+      // sudo may keep HOME, and then root would run a binary from a directory another user controls
+      const isOwnedByUser = uid === undefined || stat.uid === uid;
+      return stat.isDirectory() && isOwnedByUser ? cacheDir : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * In a directory where every user can write, like /tmp, another user could plant a binary for us to run.
+   * There, use a sub-directory only the current user can access.
+   * @param {string} tempDir
+   */
+  getPrivateTempDirectory(tempDir) {
+    const uid = process.geteuid?.(); // undefined on Windows, where the temp directory is already per user
+    const tempDirStat = fs.statSync(tempDir, { throwIfNoEntry: false });
+    const isShared = tempDirStat && (tempDirStat.mode & 0o002);
+    if (uid === undefined || !isShared)
+      return tempDir;
+
+    const privateDir = path.join(tempDir, `chromedriver-${uid}`);
+    try {
+      fs.mkdirSync(privateDir, { mode: 0o700 });
+    } catch (/** @type {any} */ e) {
+      if (e.code !== 'EEXIST')
+        throw e;
+    }
+    // lstat, so that a planted symlink is rejected
+    const stat = fs.lstatSync(privateDir);
+    const isPrivate = stat.isDirectory() && stat.uid === uid && !(stat.mode & 0o077);
+    return isPrivate ? privateDir : fs.mkdtempSync(`${privateDir}-`);
+  }
+
+  /**
    * @param {string} chromedriverVersion
    */
   findSuitableTempDirectory(chromedriverVersion) {
     const now = Date.now();
     const candidateTmpDirs = [
       process.env.npm_config_tmp,
-      process.env.XDG_CACHE_HOME,
+      process.env.XDG_CACHE_HOME || this.getUserCacheDirectory(),
       // Platform specific default, including TMPDIR/TMP/TEMP env
       os.tmpdir(),
       path.join(process.cwd(), 'tmp')
@@ -232,8 +274,9 @@ class Installer {
     for (const tempDir of candidateTmpDirs) {
       if (!tempDir) continue;
       const namespace = chromedriverVersion;
-      const candidatePath = path.join(tempDir, namespace, 'chromedriver');
+      let candidatePath = path.join(tempDir, namespace, 'chromedriver');
       try {
+        candidatePath = path.join(this.getPrivateTempDirectory(tempDir), namespace, 'chromedriver');
         fs.mkdirSync(candidatePath, { recursive: true });
         const testFile = path.join(candidatePath, now + '.tmp');
         fs.writeFileSync(testFile, 'test');
@@ -400,7 +443,8 @@ class Installer {
     }
     console.log(`Extracting zip contents to ${dirToExtractTo}.`);
     try {
-      new AdmZip(path.resolve(downloadedFile)).extractAllTo(dirToExtractTo, true);
+      // without keeping the original permissions every file is extracted as 0666, writable by any user
+      new AdmZip(path.resolve(downloadedFile)).extractAllTo(dirToExtractTo, true, true);
     } catch (error) {
       console.error('Error extracting archive: ' + error);
       process.exit(1);
