@@ -54,6 +54,16 @@
     "semver": "^7.8.5",
     "typescript": "^7.0.2"
   },
+  "//": [
+    "todo: move the glob override into test-exclude when a jest release after 30.5.2 ships glob 15: https://github.com/jestjs/jest/issues/16529",
+    "todo: remove all overrides when that is done and babel-plugin-istanbul uses a test-exclude with glob >= 14.0.6 and minimatch >= 11.0.8: https://github.com/istanbuljs/test-exclude/issues/78 and https://github.com/istanbuljs/babel-plugin-istanbul/issues/337"
+  ],
+  "overrides": {
+    "glob": "^14.0.6",
+    "test-exclude": {
+      "minimatch": "^11.0.8"
+    }
+  },
   "engines": {
     "node": ">=22"
   }
