@@ -70,7 +70,7 @@ describe("install", () => {
   it("platform linux on riscv64 fails without a file path", () => {
     mockProcess.platform = "linux";
     mockProcess.arch = "riscv64";
-    expect(() => installer.getPlatform("120.0.0")).toThrow("RISC-V detected");
+    expect(() => installer.getPlatform("120.0.0")).toThrow("CHROMEDRIVER_FILEPATH=/path/to/chromedriver npm install");
   });
   it("platform linux not x64 fails", () => {
     mockProcess.platform = "linux";

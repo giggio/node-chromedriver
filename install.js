@@ -98,8 +98,8 @@ class Installer {
         if (!configuredfilePath) {
           throw new Error(
             'RISC-V detected: No official Chromedriver binary is available for RISC-V 64-bit. ' +
-            'Please provide a local Chromedriver binary using the --chromedriver_filepath option. ' +
-            'Example: npm install chromedriver --chromedriver_filepath=/path/to/chromedriver ' +
+            'Please provide a local Chromedriver binary using the CHROMEDRIVER_FILEPATH environment variable. ' +
+            'Example: CHROMEDRIVER_FILEPATH=/path/to/chromedriver npm install chromedriver. ' +
             'You may need to build Chromedriver from source or obtain it from a third-party source.'
           );
         }
