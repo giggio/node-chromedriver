@@ -122,6 +122,18 @@ describe("install", () => {
       expect(fs.readdirSync(dir).sort()).toEqual(["source", "target"]);
     });
   });
+  it.each([
+    ["a major version that does not exist", 999, { milestones: {} }, "Could not find ChromeDriver 999 in 'https://cdn'."],
+    ["a major version without the metadata", 150, "<html>", "Could not find ChromeDriver 150 in 'https://cdn'."],
+    ["the latest version without the metadata", undefined, "<html>", "Could not find the latest version of ChromeDriver in 'https://cdn'."],
+  ])("rejects %s", async (_, majorVersion, data, message) => {
+    const request = jest.spyOn(axios, "request").mockResolvedValue({ data });
+    try {
+      await expect(installer.getChromeDriverVersion("https://cdn", majorVersion)).rejects.toThrow(message);
+    } finally {
+      request.mockRestore();
+    }
+  });
   it("rejects a major version before 115 without a request", async () => {
     const request = jest.spyOn(axios, "request");
     try {

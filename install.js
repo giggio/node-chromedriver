@@ -362,11 +362,13 @@ class Installer {
     let chromedriverVersion;
     if (majorVersion != null) {
       const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/latest-versions-per-milestone.json`);
-      chromedriverVersion = response.data?.milestones[majorVersion.toString()]?.version;
+      chromedriverVersion = response.data?.milestones?.[majorVersion.toString()]?.version;
     } else {
       const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/last-known-good-versions.json`);
       chromedriverVersion = response.data?.channels?.Stable?.version;
     }
+    if (!chromedriverVersion)
+      throw new Error(`Could not find ${majorVersion == null ? 'the latest version of ChromeDriver' : `ChromeDriver ${majorVersion}`} in '${cdnUrl}'.`);
     console.log(`Chromedriver version is ${chromedriverVersion}.`);
     return chromedriverVersion;
   }
