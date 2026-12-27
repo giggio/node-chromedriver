@@ -2,6 +2,8 @@
 // @ts-check
 
 const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
+const { setTimeout: sleep } = require('node:timers/promises');
 const helper = require('./lib/chromedriver');
 const axios = require('axios');
 const path = require('node:path');
@@ -50,34 +52,40 @@ class Installer {
         chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(latestReleaseForVersionMatch[1]));
       }
     }
-    let tmpPath = this.findSuitableTempDirectory(chromedriverVersion);
-    const extractDirectory = tmpPath;
+    const cacheDirectory = this.findSuitableTempDirectory(chromedriverVersion);
     const majorVersion = parseInt(chromedriverVersion.split('.')[0]);
     const useLegacyMethod = majorVersion <= 114;
     const platform = this.getPlatform(chromedriverVersion);
-    let downloadedFile = this.getDownloadFilePath(useLegacyMethod, tmpPath, platform);
-    if (!useLegacyMethod)
-      tmpPath = path.join(tmpPath, path.basename(downloadedFile, path.extname(downloadedFile)));
     const chromedriverBinaryFileName = process.platform === 'win32' ? 'chromedriver.exe' : 'chromedriver';
-    const chromedriverBinaryFilePath = path.resolve(tmpPath, chromedriverBinaryFileName);
-    const chromedriverIsAvailable = await this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, chromedriverBinaryFilePath);
+    // the path inside the zip file, which is also the one in the cache
+    const relativeBinaryPath = useLegacyMethod
+      ? chromedriverBinaryFileName
+      : path.join(`chromedriver-${platform}`, chromedriverBinaryFileName);
+    const cachedBinaryPath = path.join(cacheDirectory, relativeBinaryPath);
+    const chromedriverIsAvailable = await this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, cachedBinaryPath);
     if (!chromedriverIsAvailable) {
       console.log('Current existing ChromeDriver binary is unavailable, proceeding with download and extraction.');
-      const configuredfilePath = getNpmEnvVar('chromedriver_filepath');
-      if (configuredfilePath) {
-        console.log('Using file: ', configuredfilePath);
-        downloadedFile = configuredfilePath;
-      } else {
-        if (useLegacyMethod)
-          await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
-        else
-          await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+      // other installs may be using the cache, so nothing incomplete can be in the final path
+      const workDirectory = fs.mkdtempSync(path.join(cacheDirectory, 'install-'));
+      try {
+        let downloadedFile = getNpmEnvVar('chromedriver_filepath');
+        if (downloadedFile) {
+          console.log('Using file: ', downloadedFile);
+        } else {
+          downloadedFile = this.getDownloadFilePath(useLegacyMethod, workDirectory, platform);
+          if (useLegacyMethod)
+            await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
+          else
+            await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+        }
+        const extractedBinaryPath = path.join(workDirectory, relativeBinaryPath);
+        this.extractDownload(workDirectory, extractedBinaryPath, downloadedFile);
+        await this.moveIntoPlace(extractedBinaryPath, cachedBinaryPath);
+      } finally {
+        fs.rmSync(workDirectory, { recursive: true, force: true });
       }
-      this.extractDownload(extractDirectory, chromedriverBinaryFilePath, downloadedFile);
     }
-    const libPath = path.join(__dirname, 'lib', 'chromedriver');
-    await this.copyIntoPlace(tmpPath, libPath);
-    this.fixFilePermissions();
+    await this.copyIntoPlace(cachedBinaryPath, helper.path);
     console.log('Done. ChromeDriver binary available at', helper.path);
   }
 
@@ -250,7 +258,6 @@ class Installer {
    * @param {string} chromedriverVersion
    */
   findSuitableTempDirectory(chromedriverVersion) {
-    const now = Date.now();
     const candidateTmpDirs = [
       process.env.npm_config_tmp,
       process.env.XDG_CACHE_HOME || this.getUserCacheDirectory(),
@@ -266,7 +273,7 @@ class Installer {
       try {
         candidatePath = path.join(this.getPrivateTempDirectory(tempDir), namespace, 'chromedriver');
         fs.mkdirSync(candidatePath, { recursive: true });
-        const testFile = path.join(candidatePath, now + '.tmp');
+        const testFile = path.join(candidatePath, randomUUID() + '.tmp');
         fs.writeFileSync(testFile, 'test');
         fs.unlinkSync(testFile);
         return candidatePath;
@@ -443,41 +450,59 @@ class Installer {
   }
 
   /**
-   * @param {string} originPath
+   * Copies to a temporary name and then renames, so targetPath never has an incomplete file.
+   * @param {string} sourcePath
    * @param {string} targetPath
    */
-  async copyIntoPlace(originPath, targetPath) {
-    fs.rmSync(targetPath, { recursive: true, force: true });
-    console.log(`Copying from ${originPath} to target path ${targetPath}`);
-    fs.mkdirSync(targetPath);
-
-    // Look for the extracted directory, so we can rename it.
-    const files = fs.readdirSync(originPath, { withFileTypes: true })
-      .filter(dirent => dirent.isFile() && dirent.name.startsWith('chromedriver') && !dirent.name.endsWith(".debug") && !dirent.name.endsWith(".zip"))
-      .map(dirent => dirent.name);
-    const promises = files.map(name => {
-      return /** @type {Promise<void>} */(new Promise((resolve) => {
-        const file = path.join(originPath, name);
-        const reader = fs.createReadStream(file);
-        const targetFile = path.join(targetPath, name);
-        const writer = fs.createWriteStream(targetFile);
-        writer.on("close", () => resolve());
-        reader.pipe(writer);
-      }));
-    });
-    await Promise.all(promises);
+  async copyIntoPlace(sourcePath, targetPath) {
+    console.log(`Copying from ${sourcePath} to target path ${targetPath}`);
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const temporaryPath = `${targetPath}.${randomUUID()}`;
+    try {
+      await fs.promises.copyFile(sourcePath, temporaryPath);
+      if (process.platform !== 'win32')
+        fs.chmodSync(temporaryPath, 0o755);
+      await this.moveIntoPlace(temporaryPath, targetPath);
+    } finally {
+      fs.rmSync(temporaryPath, { force: true });
+    }
   }
 
-
-  fixFilePermissions() {
-    // Check that the binary is user-executable and fix it if it isn't (problems with unzip library)
-    if (process.platform != 'win32') {
-      const stat = fs.statSync(helper.path);
-      // 64 == 0100 (no octal literal in strict mode)
-      if (!(stat.mode & 64)) {
-        console.log('Fixing file permissions.');
-        fs.chmodSync(helper.path, '755');
+  /**
+   * Both paths have to be in the same file system.
+   * @param {string} sourcePath
+   * @param {string} targetPath
+   */
+  async moveIntoPlace(sourcePath, targetPath) {
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const maxAttempts = 10;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        fs.renameSync(sourcePath, targetPath);
+        return;
+      } catch (/** @type {any} */ error) {
+        // Windows does not replace a file that is running or open. It is fine if it is already the same file,
+        // otherwise wait, as another install may be about to close it.
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code))
+          throw error;
+        if (this.haveSameContent(sourcePath, targetPath))
+          return;
+        if (attempt === maxAttempts)
+          throw error;
+        await sleep(100);
       }
+    }
+  }
+
+  /**
+   * @param {string} firstPath
+   * @param {string} secondPath
+   */
+  haveSameContent(firstPath, secondPath) {
+    try {
+      return fs.readFileSync(firstPath).equals(fs.readFileSync(secondPath));
+    } catch {
+      return false;
     }
   }
 

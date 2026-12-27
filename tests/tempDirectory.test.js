@@ -112,4 +112,11 @@ const modeOf = (file) => fs.statSync(file).mode & 0o777;
     installer.extractDownload(root, path.join(root, "chromedriver"), zipPath);
     expect(modeOf(path.join(root, "chromedriver"))).toBe(0o755);
   });
+  it("installs the binary executable whatever its original permissions are", async () => {
+    const source = path.join(root, "source");
+    const target = path.join(root, "lib", "chromedriver");
+    fs.writeFileSync(source, "x", { mode: 0o600 });
+    await installer.copyIntoPlace(source, target);
+    expect(modeOf(target)).toBe(0o755);
+  });
 });

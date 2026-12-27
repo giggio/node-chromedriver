@@ -84,6 +84,45 @@ describe("install", () => {
       request.mockRestore();
     }
   });
+  describe("when the target can't be replaced, as in Windows when it is running", () => {
+    /** @type {string} */
+    let dir;
+    /** @type {string} */
+    let source;
+    /** @type {string} */
+    let target;
+    /** @type {jest.SpyInstance} */
+    let rename;
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "chromedriver-test-"));
+      source = path.join(dir, "source");
+      target = path.join(dir, "target");
+      fs.writeFileSync(source, "new");
+      rename = jest.spyOn(fs, "renameSync").mockImplementation(() => {
+        throw Object.assign(new Error("operation not permitted"), { code: "EPERM" });
+      });
+    });
+    afterEach(() => {
+      rename.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    it("succeeds if it is already the same file", async () => {
+      fs.writeFileSync(target, "new");
+      await installer.moveIntoPlace(source, target);
+      expect(rename).toHaveBeenCalledTimes(1);
+    });
+    it("tries again and then fails if it is a different file", async () => {
+      fs.writeFileSync(target, "old");
+      await expect(installer.moveIntoPlace(source, target)).rejects.toThrow("operation not permitted");
+      expect(rename).toHaveBeenCalledTimes(10);
+    });
+    it("keeps the current file and leaves no temporary one", async () => {
+      fs.writeFileSync(target, "old");
+      await expect(installer.copyIntoPlace(source, target)).rejects.toThrow("operation not permitted");
+      expect(fs.readFileSync(target, "utf8")).toBe("old");
+      expect(fs.readdirSync(dir).sort()).toEqual(["source", "target"]);
+    });
+  });
   it("platform linux on riscv64 fails without a file path", () => {
     mockProcess.platform = "linux";
     mockProcess.arch = "riscv64";
