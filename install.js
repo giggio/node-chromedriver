@@ -327,6 +327,19 @@ class Installer {
   }
 
   /**
+   * @param {string} url
+   */
+  async requestMetadata(url) {
+    try {
+      return await axios.request(this.getRequestOptions(url));
+    } catch (/** @type {any} */ error) {
+      // with the axios error as the cause, logging this error would print the whole request and response
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(`Error requesting '${url}': ${error.message}`);
+    }
+  }
+
+  /**
    * @param {string} cdnUrl
    * @param {string} legacyCdnUrl
    * @param {number} [majorVersion]
@@ -337,12 +350,10 @@ class Installer {
       console.log('Finding Chromedriver version.');
       let chromedriverVersion;
       if (majorVersion) {
-        const requestOptions = this.getRequestOptions(`${cdnUrl}/chrome-for-testing/latest-versions-per-milestone.json`);
-        const response = await axios.request(requestOptions);
+        const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/latest-versions-per-milestone.json`);
         chromedriverVersion = response.data?.milestones[majorVersion.toString()]?.version;
       } else {
-        const requestOptions = this.getRequestOptions(`${cdnUrl}/chrome-for-testing/last-known-good-versions.json`);
-        const response = await axios.request(requestOptions);
+        const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/last-known-good-versions.json`);
         chromedriverVersion = response.data?.channels?.Stable?.version;
       }
       console.log(`Chromedriver version is ${chromedriverVersion}.`);
@@ -350,8 +361,7 @@ class Installer {
     } else {
       console.log('Finding Chromedriver version using legacy method.');
       const urlPath = majorVersion ? `LATEST_RELEASE_${majorVersion}` : 'LATEST_RELEASE';
-      const requestOptions = this.getRequestOptions(`${legacyCdnUrl}/${urlPath}`);
-      const response = await axios.request(requestOptions);
+      const response = await this.requestMetadata(`${legacyCdnUrl}/${urlPath}`);
       const chromedriverVersion = response.data.trim();
       console.log(`Chromedriver version is ${chromedriverVersion}.`);
       return chromedriverVersion;
@@ -366,8 +376,7 @@ class Installer {
    */
   async getDownloadUrl(cdnUrl, version, platform) {
     const getUrlUrl = `${cdnUrl}/chrome-for-testing/${version}.json`;
-    const requestOptions = this.getRequestOptions(getUrlUrl);
-    const response = await axios.request(requestOptions);
+    const response = await this.requestMetadata(getUrlUrl);
     const url = response.data?.downloads?.chromedriver?.find((/** @type {{ platform: string; }} */ c) => c.platform == platform)?.url;
     return url;
   }

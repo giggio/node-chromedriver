@@ -67,6 +67,23 @@ describe("install", () => {
       request.mockRestore();
     }
   });
+  it.each([
+    ["the download url", () => installer.getDownloadUrl("https://cdn", "1.2.3", "linux64"), "https://cdn/chrome-for-testing/1.2.3.json"],
+    ["the latest version", () => installer.getChromeDriverVersion("https://cdn", ""), "https://cdn/chrome-for-testing/last-known-good-versions.json"],
+    ["a major version", () => installer.getChromeDriverVersion("https://cdn", "", 150), "https://cdn/chrome-for-testing/latest-versions-per-milestone.json"],
+    ["a legacy version", () => installer.getChromeDriverVersion("", "https://legacy", 80), "https://legacy/LATEST_RELEASE_80"],
+  ])("rejects a failed request for %s with the url, without the response", async (_, getMetadata, url) => {
+    const error = Object.assign(new Error("status 404"), { response: { status: 404, data: "<html>" } });
+    const request = jest.spyOn(axios, "request").mockRejectedValue(error);
+    try {
+      /** @type {any} */
+      const failure = await getMetadata().catch((/** @type {any} */ err) => err);
+      expect(failure.message).toBe(`Error requesting '${url}': status 404`);
+      expect(inspect(failure)).not.toContain("<html>");
+    } finally {
+      request.mockRestore();
+    }
+  });
   it("platform linux on riscv64 fails without a file path", () => {
     mockProcess.platform = "linux";
     mockProcess.arch = "riscv64";
