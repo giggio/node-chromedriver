@@ -32,7 +32,7 @@ describe("parallel installs", () => {
   const createPackage = (name) => {
     const packageDir = path.join(root, name);
     fs.mkdirSync(path.join(packageDir, "lib"), { recursive: true });
-    for (const file of ["install.js", "lib/chromedriver.js", "lib/lock-file.js", "lib/missing-binary.js"])
+    for (const file of ["install.js", "lib/chromedriver.js", "lib/installer.js", "lib/lock-file.js", "lib/missing-binary.js", "lib/run-installer.js"])
       fs.copyFileSync(path.join(repoDir, file), path.join(packageDir, file));
     return packageDir;
   };

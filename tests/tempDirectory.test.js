@@ -12,7 +12,7 @@ const modeOf = (file) => fs.statSync(file).mode & 0o777;
 
 // Windows has no POSIX owners and permissions
 (uid === undefined ? describe.skip : describe)("temp directory", () => {
-  const Installer = require("../install");
+  const Installer = require("../lib/installer");
   const installer = new Installer();
   const originalEnv = process.env;
   /** @type {string} */

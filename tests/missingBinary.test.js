@@ -5,7 +5,7 @@ const path = require("node:path");
 
 const repoDir = path.join(__dirname, "..");
 const missingBinary = "ChromeDriver binary not found at";
-const rebuildCommand = "npm rebuild chromedriver";
+const installCommand = "npx chromedriver install";
 
 describe("missing binary", () => {
   /** @type {string} */
@@ -39,7 +39,7 @@ describe("missing binary", () => {
     const { status, stderr } = runNode([path.join("bin", "chromedriver"), "--version"]);
     expect(status).toBe(1);
     expect(stderr).toContain(missingBinary);
-    expect(stderr).toContain(rebuildCommand);
+    expect(stderr).toContain(installCommand);
     expect(stderr).not.toContain("ENOENT");
   });
 
@@ -47,7 +47,7 @@ describe("missing binary", () => {
     const { status, stderr } = runNode(["-e", "require('./lib/chromedriver').start()"]);
     expect(status).toBe(1);
     expect(stderr).toContain(missingBinary);
-    expect(stderr).toContain(rebuildCommand);
+    expect(stderr).toContain(installCommand);
     expect(stderr).toContain("ENOENT");
   });
 

@@ -28,10 +28,10 @@ describe("install", () => {
   jest.mock("node:console", () => mockConsole);
   jest.mock("proxy-agent", () => ({ ProxyAgent: jest.fn() }));
   beforeAll(() => {});
-  /** @type {import('../install')} */
+  /** @type {import('../lib/installer')} */
   let installer;
   beforeEach(() => {
-    const Installer = require("../install");
+    const Installer = require("../lib/installer");
     installer = new Installer();
     installer.isEmulatedRosettaEnvironment = jest.fn(
       () => mockInstall.isEmulatedRosettaEnvironment,

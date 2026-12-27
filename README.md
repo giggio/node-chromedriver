@@ -28,17 +28,31 @@ spot any platform weirdness, let us know or send a patch.
 ### NPM 12 and newer
 
 Starting with version 12, NPM blocks the install scripts of your dependencies. This package downloads ChromeDriver in
-its install script, so you need to approve it, otherwise you will only get a warning and there will be no binary.
+its install script, so you will only get a warning and there will be no binary.
 
-After installing, approve the script and run it:
+There are two ways to solve it. **Choose only one**, you don't need both:
 
-```bash
-npm install-scripts approve chromedriver --no-allow-scripts-pin
-npm rebuild chromedriver
+- Run the `chromedriver install` command before your tests. This is the simplest one;
+- Approve the install script, so NPM runs it when it installs the package, as it did before version 12.
+
+#### Option 1: run the command
+
+Add it to your `package.json`. You don't need to approve the install script, and it works on every version of NPM:
+
+```json
+{
+  "scripts": {
+    "pretest": "chromedriver install"
+  }
+}
 ```
 
-This adds chromedriver to `allowScripts` in your `package.json`. You can also add it yourself before installing, and
-then you don't need the rebuild:
+See [Installing with a command or from code](#installing-with-a-command-or-from-code) for the details.
+
+#### Option 2: approve the install script
+
+With this one you don't need the `pretest` script. Add chromedriver to `allowScripts` in your `package.json` before
+installing:
 
 ```json
 {
@@ -48,10 +62,64 @@ then you don't need the rebuild:
 }
 ```
 
+Or, if chromedriver is already installed, approve the script and run it. This changes `allowScripts` for you:
+
+```bash
+npm install-scripts approve chromedriver --no-allow-scripts-pin
+npm rebuild chromedriver
+```
+
 Without `--no-allow-scripts-pin` NPM approves only the version that is installed, and you will have to approve it again
 every time you update chromedriver.
 
 If you use any of the environment variables below, also set them when running `npm rebuild`.
+
+### Installing with a command or from code
+
+The `chromedriver install` command does the same as the install script. If the right version is already installed it does
+nothing, so you can run it every time. To run it outside of a script in your `package.json`:
+
+```bash
+npx chromedriver install
+```
+
+The command uses the same [configuration](#configuration-methods) and does not take arguments. When you run it from a
+script in your `package.json`, you can also use `config`, which works on every operating system:
+
+```json
+{
+  "config": {
+    "detect_chromedriver_version": "true"
+  },
+  "scripts": {
+    "pretest": "chromedriver install"
+  }
+}
+```
+
+You can also install it from code:
+
+```javascript
+const chromedriver = require('chromedriver');
+
+await chromedriver.install({ version: 'LATEST' });
+```
+
+All the options are optional, and they override the environment variables:
+
+| Option | Environment variable |
+| --- | --- |
+| `version` | `CHROMEDRIVER_VERSION` |
+| `detectVersion` | `DETECT_CHROMEDRIVER_VERSION` |
+| `includeChromium` | `INCLUDE_CHROMIUM` |
+| `forceDownload` | `CHROMEDRIVER_FORCE_DOWNLOAD` |
+| `skipDownload` | `CHROMEDRIVER_SKIP_DOWNLOAD` |
+| `filePath` | `CHROMEDRIVER_FILEPATH` |
+| `cdnUrl` | `CHROMEDRIVER_CDNURL` |
+| `cdnBinariesUrl` | `CHROMEDRIVER_CDNBINARIESURL` |
+
+It returns a promise, which is rejected if the installation fails. If you use Jest, call it in `globalSetup`, and not in
+the test files.
 
 ## Configuration Methods
 
@@ -98,8 +166,9 @@ npm install chromedriver --chromedriver_version=LATEST
 These last two way to configure the installation will be removed from this package a few months after the NPM
 team removes support for them.
 
-Setting these options under `config` in your `package.json` does not work. NPM only gives the install script the `config`
-from chromedriver's own `package.json`, not from yours.
+Setting these options under `config` in your `package.json` does not work for the install script. NPM only gives it the
+`config` from chromedriver's own `package.json`, not from yours. It works with the
+[`chromedriver install` command](#installing-with-a-command-or-from-code).
 
 ### Force download
 
