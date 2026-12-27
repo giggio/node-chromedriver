@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
 const helper = require('./lib/chromedriver');
+const { withLockFile } = require('./lib/lock-file');
 const axios = require('axios');
 const path = require('node:path');
 const child_process = require('node:child_process');
@@ -22,6 +23,8 @@ function getNpmEnvVar(name) {
     process.env[`npm_package_config_${name}`] ??
     process.env[`npm_config_${name}`];
 }
+
+const workDirectoryPrefix = 'install-';
 
 class Installer {
   async install() {
@@ -62,28 +65,40 @@ class Installer {
       ? chromedriverBinaryFileName
       : path.join(`chromedriver-${platform}`, chromedriverBinaryFileName);
     const cachedBinaryPath = path.join(cacheDirectory, relativeBinaryPath);
-    const chromedriverIsAvailable = await this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, cachedBinaryPath);
-    if (!chromedriverIsAvailable) {
-      console.log('Current existing ChromeDriver binary is unavailable, proceeding with download and extraction.');
-      // other installs may be using the cache, so nothing incomplete can be in the final path
-      const workDirectory = fs.mkdtempSync(path.join(cacheDirectory, 'install-'));
-      try {
-        let downloadedFile = getNpmEnvVar('chromedriver_filepath');
-        if (downloadedFile) {
-          console.log('Using file: ', downloadedFile);
-        } else {
-          downloadedFile = this.getDownloadFilePath(useLegacyMethod, workDirectory, platform);
-          if (useLegacyMethod)
-            await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
-          else
-            await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+    const initialFileId = this.getFileId(cachedBinaryPath);
+    const isAvailable = () => this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, cachedBinaryPath);
+    if (!await isAvailable()) {
+      await withLockFile(path.join(cacheDirectory, 'install.lock'), async () => {
+        const configuredFilePath = getNpmEnvVar('chromedriver_filepath');
+        // The file is only replaced when it is complete, so there is no need to run it, which fails when the operating
+        // system does not have its dependencies. With a configured file the other install may have used a different one.
+        const wasJustDownloaded = !configuredFilePath && this.getFileId(cachedBinaryPath) !== initialFileId;
+        if (wasJustDownloaded) {
+          console.log('Another install just downloaded ChromeDriver, using it.');
+          return;
         }
-        const extractedBinaryPath = path.join(workDirectory, relativeBinaryPath);
-        this.extractDownload(workDirectory, extractedBinaryPath, downloadedFile);
-        await this.moveIntoPlace(extractedBinaryPath, cachedBinaryPath);
-      } finally {
-        fs.rmSync(workDirectory, { recursive: true, force: true });
-      }
+        console.log('Current existing ChromeDriver binary is unavailable, proceeding with download and extraction.');
+        this.removeAbandonedWorkDirectories(cacheDirectory);
+        // nothing incomplete can be in the final path, as other installs may be reading it
+        const workDirectory = fs.mkdtempSync(path.join(cacheDirectory, workDirectoryPrefix));
+        try {
+          let downloadedFile = configuredFilePath;
+          if (downloadedFile) {
+            console.log('Using file: ', downloadedFile);
+          } else {
+            downloadedFile = this.getDownloadFilePath(useLegacyMethod, workDirectory, platform);
+            if (useLegacyMethod)
+              await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
+            else
+              await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+          }
+          const extractedBinaryPath = path.join(workDirectory, relativeBinaryPath);
+          this.extractDownload(workDirectory, extractedBinaryPath, downloadedFile);
+          await this.moveIntoPlace(extractedBinaryPath, cachedBinaryPath);
+        } finally {
+          fs.rmSync(workDirectory, { recursive: true, force: true });
+        }
+      });
     }
     await this.copyIntoPlace(cachedBinaryPath, helper.path);
     console.log('Done. ChromeDriver binary available at', helper.path);
@@ -446,6 +461,30 @@ class Installer {
       new AdmZip(path.resolve(downloadedFile)).extractAllTo(dirToExtractTo, true, true);
     } catch (error) {
       throw new Error('Error extracting archive: ' + error, { cause: error });
+    }
+  }
+
+  /**
+   * Changes when the file is replaced, even by one with the same content.
+   * @param {string} filePath
+   */
+  getFileId(filePath) {
+    const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+    return stat && `${stat.ino} ${stat.ctimeMs}`;
+  }
+
+  /**
+   * They are left behind when an install is killed.
+   * @param {string} cacheDirectory
+   */
+  removeAbandonedWorkDirectories(cacheDirectory) {
+    const oneHour = 60 * 60 * 1000;
+    for (const name of fs.readdirSync(cacheDirectory)) {
+      const directory = path.join(cacheDirectory, name);
+      const stat = fs.statSync(directory, { throwIfNoEntry: false });
+      // the lock can't guarantee that a recent one is not in use
+      if (name.startsWith(workDirectoryPrefix) && stat?.isDirectory() && Date.now() - stat.mtimeMs > oneHour)
+        fs.rmSync(directory, { recursive: true, force: true });
     }
   }
 

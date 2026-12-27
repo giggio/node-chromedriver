@@ -119,4 +119,13 @@ const modeOf = (file) => fs.statSync(file).mode & 0o777;
     await installer.copyIntoPlace(source, target);
     expect(modeOf(target)).toBe(0o755);
   });
+  it("removes only the old work directories", () => {
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    for (const name of ["install-old", "install-recent", "chromedriver-linux64"])
+      fs.mkdirSync(path.join(shared, name));
+    fs.utimesSync(path.join(shared, "install-old"), old, old);
+    fs.utimesSync(path.join(shared, "chromedriver-linux64"), old, old);
+    installer.removeAbandonedWorkDirectories(shared);
+    expect(fs.readdirSync(shared).sort()).toEqual(["chromedriver-linux64", "install-recent"]);
+  });
 });
