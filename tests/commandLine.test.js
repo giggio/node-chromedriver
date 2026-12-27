@@ -32,4 +32,12 @@ describe("install.js from the command line", () => {
     expect(stderr).toContain("ChromeDriver installation failed");
     expect(stderr).toContain("Error extracting archive");
   });
+
+  it.each(["113.0.5672.63", "LATEST_113"])("explains what to do when the version is too old (%s)", (version) => {
+    const { status, stderr } = install({ CHROMEDRIVER_VERSION: version });
+    expect(status).toBe(1);
+    expect(stderr).toContain("ChromeDriver 113 is not supported, the oldest supported version is 115.");
+    expect(stderr).toContain("npm install chromedriver@159.0.4");
+    expect(fs.readdirSync(tempDir)).toHaveLength(0);
+  });
 });

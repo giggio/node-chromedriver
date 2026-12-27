@@ -66,7 +66,6 @@ This applies to all options such as:
 - `chromedriver_version`
 - `chromedriver_cdnurl`
 - `chromedriver_cdnbinariesurl`
-- `chromedriver_legacy_cdnurl`
 - `chromedriver_skip_download`
 - `chromedriver_force_download`
 - `chromedriver_filepath`
@@ -130,13 +129,6 @@ sub-directory of it, `chromedriver-<user id>`, is used. A binary placed directly
 This allows you to use your own endpoints for metadata and binaries. It is useful in air gapped
 scenarios or if you have download restrictions, such as firewalls.
 
-This was changed for version 115 and greater
-([see details](https://groups.google.com/g/chromedriver-users/c/clpipqvOGjE)),
-but implemented in this package starting with version
-`114.0.2`. To see the configuration to prior versions check out this
-[README.md](https://github.com/giggio/node-chromedriver/tree/114.0.1#custom-binaries-url)
-at the latest tag where it was using the legacy urls (`114.0.1`).
-
 There are two urls that need to be configured, one for metadata and one for binaries.
 The one for metadata is the "CDN url", and the one for binaries is the "CDN binaries url".
 See [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) to understand
@@ -181,19 +173,19 @@ To get the chromedriver from the filesystem instead of a web request use the env
 `CHROMEDRIVER_FILEPATH`:
 
 ```bash
-CHROMEDRIVER_FILEPATH=/path/to/chromedriver_mac64.zip npm install chromedriver
+CHROMEDRIVER_FILEPATH=/path/to/chromedriver-mac-arm64.zip npm install chromedriver
 ```
 
 Or the legacy methods:
 
 ```bash
-npm install chromedriver --chromedriver_filepath=/path/to/chromedriver_mac64.zip
+npm install chromedriver --chromedriver_filepath=/path/to/chromedriver-mac-arm64.zip
 ```
 
 Or add property to your [`.npmrc`](https://docs.npmjs.com/files/npmrc) file.
 
 ```ini
-chromedriver_filepath=/path/to/chromedriver_mac64.zip
+chromedriver_filepath=/path/to/chromedriver-mac-arm64.zip
 ```
 
 This variable can be used to set either a `.zip` file or the binary itself, eg:
@@ -276,14 +268,32 @@ chromedriver_version=LATEST
 You can force the latest release for a specific major version by specifying `LATEST_{VERSION_NUMBER}`:
 
 ```bash
-CHROMEDRIVER_VERSION=LATEST_80 npm install chromedriver
+CHROMEDRIVER_VERSION=LATEST_150 npm install chromedriver
 ```
 
 You can also force a different version of chromedriver by replacing `LATEST` with a version number:
 
 ```bash
-CHROMEDRIVER_VERSION=75.0.3770.140 npm install chromedriver
+CHROMEDRIVER_VERSION=150.0.7871.124 npm install chromedriver
 ```
+
+#### Versions before 115
+
+If the installation fails with this error, you are asking for a version of ChromeDriver that is too old:
+
+```text
+ChromeDriver 113 is not supported, the oldest supported version is 115.
+```
+
+Google changed how ChromeDriver is published in version 115 (July 2023), and this package does not support the old way
+anymore. If you still need an older ChromeDriver, use the last version of this package that supports it, with the same
+options:
+
+```bash
+CHROMEDRIVER_VERSION=LATEST_113 npm install chromedriver@159.0.4
+```
+
+If you did not ask for an old version, check if you are using `detect_chromedriver_version` with an old Chrome.
 
 ### Detect ChromeDriver Version
 

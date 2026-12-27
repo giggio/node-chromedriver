@@ -25,6 +25,8 @@ function getNpmEnvVar(name) {
 }
 
 const workDirectoryPrefix = 'install-';
+// the first one in Chrome for Testing
+const oldestMajorVersion = 115;
 
 class Installer {
   async install() {
@@ -34,7 +36,6 @@ class Installer {
       return;
     }
     const cdnUrl = (getNpmEnvVar('chromedriver_cdnurl') || 'https://googlechromelabs.github.io').replace(/\/+$/, '');
-    const legacyCdnUrl = (getNpmEnvVar('chromedriver_legacy_cdnurl') || 'https://chromedriver.storage.googleapis.com').replace(/\/+$/, '');
     let chromedriverVersion = getNpmEnvVar('chromedriver_version') || helper.version;
     const detectChromedriverVersion = (getNpmEnvVar('detect_chromedriver_version') === 'true');
     if (detectChromedriverVersion) {
@@ -44,26 +45,23 @@ class Installer {
       console.log("Your Chrome version is " + chromeVersion);
       const versionMatch = /^(.*?)\.\d+$/.exec(chromeVersion);
       if (versionMatch) {
-        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(versionMatch[1]));
+        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, parseInt(versionMatch[1]));
         console.log("Compatible ChromeDriver version is " + chromedriverVersion);
       }
     } else if (chromedriverVersion === 'LATEST') {
-      chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl);
+      chromedriverVersion = await this.getChromeDriverVersion(cdnUrl);
     } else {
       const latestReleaseForVersionMatch = chromedriverVersion.match(/LATEST_(\d+)/);
       if (latestReleaseForVersionMatch) {
-        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(latestReleaseForVersionMatch[1]));
+        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, parseInt(latestReleaseForVersionMatch[1]));
       }
     }
+    this.checkIfVersionIsSupported(parseInt(chromedriverVersion));
     const cacheDirectory = this.findSuitableTempDirectory(chromedriverVersion);
-    const majorVersion = parseInt(chromedriverVersion.split('.')[0]);
-    const useLegacyMethod = majorVersion <= 114;
     const platform = this.getPlatform(chromedriverVersion);
     const chromedriverBinaryFileName = process.platform === 'win32' ? 'chromedriver.exe' : 'chromedriver';
     // the path inside the zip file, which is also the one in the cache
-    const relativeBinaryPath = useLegacyMethod
-      ? chromedriverBinaryFileName
-      : path.join(`chromedriver-${platform}`, chromedriverBinaryFileName);
+    const relativeBinaryPath = path.join(`chromedriver-${platform}`, chromedriverBinaryFileName);
     const cachedBinaryPath = path.join(cacheDirectory, relativeBinaryPath);
     const initialFileId = this.getFileId(cachedBinaryPath);
     const isAvailable = () => this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, cachedBinaryPath);
@@ -86,11 +84,8 @@ class Installer {
           if (downloadedFile) {
             console.log('Using file: ', downloadedFile);
           } else {
-            downloadedFile = this.getDownloadFilePath(useLegacyMethod, workDirectory, platform);
-            if (useLegacyMethod)
-              await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
-            else
-              await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+            downloadedFile = this.getDownloadFilePath(workDirectory, platform);
+            await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
           }
           const extractedBinaryPath = path.join(workDirectory, relativeBinaryPath);
           this.extractDownload(workDirectory, extractedBinaryPath, downloadedFile);
@@ -102,6 +97,17 @@ class Installer {
     }
     await this.copyIntoPlace(cachedBinaryPath, helper.path);
     console.log('Done. ChromeDriver binary available at', helper.path);
+  }
+
+  /**
+   * @param {number} majorVersion
+   */
+  checkIfVersionIsSupported(majorVersion) {
+    if (majorVersion < oldestMajorVersion)
+      throw new Error(
+        `ChromeDriver ${majorVersion} is not supported, the oldest supported version is ${oldestMajorVersion}. ` +
+        'The last version of this package that supports older ones is 159.0.4: npm install chromedriver@159.0.4'
+      );
   }
 
   /**
@@ -132,7 +138,7 @@ class Installer {
         throw new Error('Only Linux 64 bits supported.');
       }
     } else if (thePlatform === 'darwin' || thePlatform === 'freebsd') {
-      const osxPlatform = this.getMacOsRealArch(chromedriverVersion);
+      const osxPlatform = this.getMacOsRealArch();
 
       if (!osxPlatform) {
         throw new Error('Only Mac 64 bits supported.');
@@ -140,9 +146,6 @@ class Installer {
 
       return osxPlatform;
     } else if (thePlatform === 'win32') {
-      if (compareVersions(chromedriverVersion, '115') < 0) {
-        return 'win32';
-      }
       return (process.arch === 'x64') ? 'win64' : 'win32';
     }
     throw new Error(`Unexpected platform or architecture: ${process.platform} ${process.arch}`);
@@ -167,24 +170,11 @@ class Installer {
   }
 
   /**
-   * @param {string} cdnUrl
-   * @param {string} downloadedFile
-   * @param {string} chromedriverVersion
-   */
-  async downloadFileLegacy(cdnUrl, downloadedFile, chromedriverVersion) {
-    const url = `${cdnUrl}/${chromedriverVersion}/${path.basename(downloadedFile)}`;
-    console.log('Downloading from file: ', url);
-    await this.requestBinary(this.getRequestOptions(url), downloadedFile);
-  }
-
-  /**
-   * @param {any} useLegacyPath
    * @param {string} dirToLoadTo
    * @param {string} platform
    */
-  getDownloadFilePath(useLegacyPath, dirToLoadTo, platform) {
-    const fileName = useLegacyPath ? `chromedriver_${platform}.zip` : `chromedriver-${platform}.zip`;
-    const downloadedFile = path.resolve(dirToLoadTo, fileName);
+  getDownloadFilePath(dirToLoadTo, platform) {
+    const downloadedFile = path.resolve(dirToLoadTo, `chromedriver-${platform}.zip`);
     console.log('Saving to file:', downloadedFile);
     return downloadedFile;
   }
@@ -362,31 +352,23 @@ class Installer {
 
   /**
    * @param {string} cdnUrl
-   * @param {string} legacyCdnUrl
    * @param {number} [majorVersion]
    * @returns {Promise<string>}
    */
-  async getChromeDriverVersion(cdnUrl, legacyCdnUrl, majorVersion) {
-    if (majorVersion == null || majorVersion > 114) {
-      console.log('Finding Chromedriver version.');
-      let chromedriverVersion;
-      if (majorVersion) {
-        const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/latest-versions-per-milestone.json`);
-        chromedriverVersion = response.data?.milestones[majorVersion.toString()]?.version;
-      } else {
-        const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/last-known-good-versions.json`);
-        chromedriverVersion = response.data?.channels?.Stable?.version;
-      }
-      console.log(`Chromedriver version is ${chromedriverVersion}.`);
-      return chromedriverVersion;
+  async getChromeDriverVersion(cdnUrl, majorVersion) {
+    if (majorVersion != null)
+      this.checkIfVersionIsSupported(majorVersion);
+    console.log('Finding Chromedriver version.');
+    let chromedriverVersion;
+    if (majorVersion != null) {
+      const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/latest-versions-per-milestone.json`);
+      chromedriverVersion = response.data?.milestones[majorVersion.toString()]?.version;
     } else {
-      console.log('Finding Chromedriver version using legacy method.');
-      const urlPath = majorVersion ? `LATEST_RELEASE_${majorVersion}` : 'LATEST_RELEASE';
-      const response = await this.requestMetadata(`${legacyCdnUrl}/${urlPath}`);
-      const chromedriverVersion = response.data.trim();
-      console.log(`Chromedriver version is ${chromedriverVersion}.`);
-      return chromedriverVersion;
+      const response = await this.requestMetadata(`${cdnUrl}/chrome-for-testing/last-known-good-versions.json`);
+      chromedriverVersion = response.data?.channels?.Stable?.version;
     }
+    console.log(`Chromedriver version is ${chromedriverVersion}.`);
+    return chromedriverVersion;
   }
 
   /**
@@ -544,19 +526,12 @@ class Installer {
     }
   }
 
-  /**
-   * @param {string} chromedriverVersion
-   */
-  getMacOsRealArch(chromedriverVersion) {
-    if (process.arch === 'arm64' || this.isEmulatedRosettaEnvironment()) {
-      return compareVersions(chromedriverVersion, '106.0.5249.61') < 0
-        ? 'mac64_m1'
-        : compareVersions(chromedriverVersion, '115') < 0 ? 'mac_arm64' : 'mac-arm64';
-    }
+  getMacOsRealArch() {
+    if (process.arch === 'arm64' || this.isEmulatedRosettaEnvironment())
+      return 'mac-arm64';
 
-    if (process.arch === 'x64') {
-      return compareVersions(chromedriverVersion, '115') < 0 ? 'mac64' : 'mac-x64';
-    }
+    if (process.arch === 'x64')
+      return 'mac-x64';
 
     return null;
   }

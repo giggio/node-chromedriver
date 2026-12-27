@@ -69,9 +69,8 @@ describe("install", () => {
   });
   it.each([
     ["the download url", () => installer.getDownloadUrl("https://cdn", "1.2.3", "linux64"), "https://cdn/chrome-for-testing/1.2.3.json"],
-    ["the latest version", () => installer.getChromeDriverVersion("https://cdn", ""), "https://cdn/chrome-for-testing/last-known-good-versions.json"],
-    ["a major version", () => installer.getChromeDriverVersion("https://cdn", "", 150), "https://cdn/chrome-for-testing/latest-versions-per-milestone.json"],
-    ["a legacy version", () => installer.getChromeDriverVersion("", "https://legacy", 80), "https://legacy/LATEST_RELEASE_80"],
+    ["the latest version", () => installer.getChromeDriverVersion("https://cdn"), "https://cdn/chrome-for-testing/last-known-good-versions.json"],
+    ["a major version", () => installer.getChromeDriverVersion("https://cdn", 150), "https://cdn/chrome-for-testing/latest-versions-per-milestone.json"],
   ])("rejects a failed request for %s with the url, without the response", async (_, getMetadata, url) => {
     const error = Object.assign(new Error("status 404"), { response: { status: 404, data: "<html>" } });
     const request = jest.spyOn(axios, "request").mockRejectedValue(error);
@@ -123,6 +122,15 @@ describe("install", () => {
       expect(fs.readdirSync(dir).sort()).toEqual(["source", "target"]);
     });
   });
+  it("rejects a major version before 115 without a request", async () => {
+    const request = jest.spyOn(axios, "request");
+    try {
+      await expect(installer.getChromeDriverVersion("https://cdn", 114)).rejects.toThrow("ChromeDriver 114 is not supported");
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+    }
+  });
   it("platform linux on riscv64 fails without a file path", () => {
     mockProcess.platform = "linux";
     mockProcess.arch = "riscv64";
@@ -141,9 +149,8 @@ describe("install", () => {
   });
   it.each([
     ["win32", "x64", "120.0.0", "win64"],
-    ["win32", "x86", "114.0.0", "win32"],
-    ["win32", "x64", "114.0.0", "win32"],
-    ["linux", "arm64", "114.0.0", "linux64"],
+    ["win32", "x86", "120.0.0", "win32"],
+    ["linux", "arm64", "115.0.0", "linux64"],
     ["linux", "arm64", "153.0.8000.0", "linux64"],
     ["linux", "arm64", "153.0.8001.0", "linux-arm64"],
     ["linux", "arm64", "158.0.8127.88", "linux-arm64"],
@@ -159,14 +166,9 @@ describe("install", () => {
   });
   it.each([
     ["darwin", "x64", "116.0.0", false, "mac-x64"],
-    ["darwin", "x64", "114.0.0", false, "mac64"],
-    ["darwin", "x64", "105.0.0", true, "mac64_m1"],
     ["darwin", "x64", "116.0.0", true, "mac-arm64"],
-    ["darwin", "x64", "114.0.0", true, "mac_arm64"],
     ["freebsd", "arm64", "116.0.0", false, "mac-arm64"],
     ["darwin", "arm64", "116.0.0", false, "mac-arm64"],
-    ["darwin", "arm64", "114.0.0", false, "mac_arm64"],
-    ["darwin", "arm64", "105.0.0", false, "mac64_m1"],
   ])(
     "finds platform for Mac %s/%s, version %s, emulated rosetta is %s is %s",
     (platform, arch, version, isEmulatedRosettaEnvironment, result) => {
