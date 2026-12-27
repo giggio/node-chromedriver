@@ -58,10 +58,10 @@ jobs:
         shell: bash
       - run: npm run test:ci
         name: Run tests
-        continue-on-error: true
+        id: tests
       - name: Upload test artifacts
         uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' && github.event_name == 'pull_request' }}
         with:
           name: test-report-${{ matrix.runner }}-${{ matrix.node }}
           path: junit.xml
