@@ -67,6 +67,18 @@ jobs:
           path: junit.xml
           if-no-files-found: error
           retention-days: 1
+      # from a packed copy, so it tests this commit and not the published version
+      - run: |
+          set -euo pipefail
+          npm pack --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/install-test"
+          cd "$RUNNER_TEMP/install-test"
+          npm init --yes
+          npm install --ignore-scripts ../chromedriver-*.tgz
+          npx chromedriver install
+          node --eval 'fs.accessSync(require("chromedriver").path, fs.constants.X_OK)'
+        name: Verify the install command
+        shell: bash
   build_s390x:
     name: Build s390x
     runs-on: ubuntu-latest
