@@ -44,7 +44,7 @@ const modeOf = (file) => fs.statSync(file).mode & 0o777;
     fs.rmSync(root, { recursive: true, force: true });
   });
   /** @param {string} dir */
-  const versionDir = (dir) => path.join(dir, version, "chromedriver");
+  const versionDir = (dir) => path.join(dir, "chromedriver", version);
 
   it("uses ~/.cache when it exists", () => {
     const cache = path.join(home, ".cache");

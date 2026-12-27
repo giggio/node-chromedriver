@@ -283,10 +283,9 @@ class Installer {
 
     for (const tempDir of candidateTmpDirs) {
       if (!tempDir) continue;
-      const namespace = chromedriverVersion;
-      let candidatePath = path.join(tempDir, namespace, 'chromedriver');
+      let candidatePath = path.join(tempDir, 'chromedriver', chromedriverVersion);
       try {
-        candidatePath = path.join(this.getPrivateTempDirectory(tempDir), namespace, 'chromedriver');
+        candidatePath = path.join(this.getPrivateTempDirectory(tempDir), 'chromedriver', chromedriverVersion);
         fs.mkdirSync(candidatePath, { recursive: true });
         const testFile = path.join(candidatePath, randomUUID() + '.tmp');
         fs.writeFileSync(testFile, 'test');
