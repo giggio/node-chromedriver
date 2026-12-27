@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { Readable } = require("node:stream");
+const { inspect } = require("node:util");
 const axios = require("axios");
 const process = require("node:process");
 const console = require("node:console");
@@ -12,7 +13,9 @@ describe("install", () => {
     env: {
       NODE_ENV: "test",
     },
-    exit: jest.fn(),
+    exit: jest.fn(() => {
+      throw new Error("The installer should not exit the process");
+    }),
   };
   const mockConsole = {
     ...console,
@@ -51,20 +54,34 @@ describe("install", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+  it("rejects a failed request with the response, without the request", async () => {
+    const response = { status: 404, data: Readable.from([Buffer.from("not here")]) };
+    const error = Object.assign(new Error("status 404"), { response, config: { proxy: "secret" } });
+    const request = jest.spyOn(axios, "request").mockRejectedValue(error);
+    try {
+      /** @type {any} */
+      const failure = await installer.requestBinary({}, "driver.zip").catch((/** @type {any} */ err) => err);
+      expect(failure.message).toMatch(/status 404[^]*not here/);
+      expect(inspect(failure)).not.toContain("secret");
+    } finally {
+      request.mockRestore();
+    }
+  });
+  it("platform linux on riscv64 fails without a file path", () => {
+    mockProcess.platform = "linux";
+    mockProcess.arch = "riscv64";
+    expect(() => installer.getPlatform("120.0.0")).toThrow("RISC-V detected");
+  });
   it("platform linux not x64 fails", () => {
     mockProcess.platform = "linux";
     // @ts-expect-error This is on purpose
     mockProcess.arch = "ppc";
-    expect(installer.getPlatform("120.0.0")).toBeUndefined();
-    expect(mockProcess.exit.mock.calls).toHaveLength(2);
-    expect(mockConsole.error.mock.calls).toHaveLength(2);
+    expect(() => installer.getPlatform("120.0.0")).toThrow("Only Linux 64 bits supported.");
   });
   it("fails with unexpected platform", () => {
     mockProcess.platform = "android";
     mockProcess.arch = "arm64";
-    expect(installer.getPlatform("120.0.0")).toBeUndefined();
-    expect(mockProcess.exit.mock.calls).toHaveLength(1);
-    expect(mockConsole.error.mock.calls).toHaveLength(1);
+    expect(() => installer.getPlatform("120.0.0")).toThrow("Unexpected platform or architecture: android arm64");
   });
   it.each([
     ["win32", "x64", "120.0.0", "win64"],
@@ -82,7 +99,6 @@ describe("install", () => {
     // @ts-expect-error String works
     mockProcess.arch = arch;
     expect(installer.getPlatform(version)).toBe(result);
-    expect(mockProcess.exit.mock.calls).toHaveLength(0);
     expect(mockConsole.error.mock.calls).toHaveLength(0);
   });
   it.each([
@@ -104,7 +120,6 @@ describe("install", () => {
       mockProcess.arch = arch;
       mockInstall.isEmulatedRosettaEnvironment = isEmulatedRosettaEnvironment;
       expect(installer.getPlatform(version)).toBe(result);
-      expect(mockProcess.exit.mock.calls).toHaveLength(0);
       expect(mockConsole.error.mock.calls).toHaveLength(0);
     },
   );

@@ -26,64 +26,59 @@ class Installer {
     const skipDownload = (getNpmEnvVar('chromedriver_skip_download') === 'true');
     if (skipDownload) {
       console.log('Found CHROMEDRIVER_SKIP_DOWNLOAD variable, skipping installation.');
-      process.exit(0);
+      return;
     }
     const cdnUrl = (getNpmEnvVar('chromedriver_cdnurl') || 'https://googlechromelabs.github.io').replace(/\/+$/, '');
     const legacyCdnUrl = (getNpmEnvVar('chromedriver_legacy_cdnurl') || 'https://chromedriver.storage.googleapis.com').replace(/\/+$/, '');
     let chromedriverVersion = getNpmEnvVar('chromedriver_version') || helper.version;
     const detectChromedriverVersion = (getNpmEnvVar('detect_chromedriver_version') === 'true');
-    try {
-      if (detectChromedriverVersion) {
-        const includeChromium = (getNpmEnvVar('include_chromium') === 'true');
-        // Refer http://chromedriver.chromium.org/downloads/version-selection
-        const chromeVersion = await getChromeVersion(includeChromium);
-        console.log("Your Chrome version is " + chromeVersion);
-        const versionMatch = /^(.*?)\.\d+$/.exec(chromeVersion);
-        if (versionMatch) {
-          chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(versionMatch[1]));
-          console.log("Compatible ChromeDriver version is " + chromedriverVersion);
-        }
-      } else if (chromedriverVersion === 'LATEST') {
-        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl);
-      } else {
-        const latestReleaseForVersionMatch = chromedriverVersion.match(/LATEST_(\d+)/);
-        if (latestReleaseForVersionMatch) {
-          chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(latestReleaseForVersionMatch[1]));
-        }
+    if (detectChromedriverVersion) {
+      const includeChromium = (getNpmEnvVar('include_chromium') === 'true');
+      // Refer http://chromedriver.chromium.org/downloads/version-selection
+      const chromeVersion = await getChromeVersion(includeChromium);
+      console.log("Your Chrome version is " + chromeVersion);
+      const versionMatch = /^(.*?)\.\d+$/.exec(chromeVersion);
+      if (versionMatch) {
+        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(versionMatch[1]));
+        console.log("Compatible ChromeDriver version is " + chromedriverVersion);
       }
-      let tmpPath = this.findSuitableTempDirectory(chromedriverVersion);
-      const extractDirectory = tmpPath;
-      const majorVersion = parseInt(chromedriverVersion.split('.')[0]);
-      const useLegacyMethod = majorVersion <= 114;
-      const platform = this.getPlatform(chromedriverVersion);
-      let downloadedFile = this.getDownloadFilePath(useLegacyMethod, tmpPath, platform);
-      if (!useLegacyMethod)
-        tmpPath = path.join(tmpPath, path.basename(downloadedFile, path.extname(downloadedFile)));
-      const chromedriverBinaryFileName = process.platform === 'win32' ? 'chromedriver.exe' : 'chromedriver';
-      const chromedriverBinaryFilePath = path.resolve(tmpPath, chromedriverBinaryFileName);
-      const chromedriverIsAvailable = await this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, chromedriverBinaryFilePath);
-      if (!chromedriverIsAvailable) {
-        console.log('Current existing ChromeDriver binary is unavailable, proceeding with download and extraction.');
-        const configuredfilePath = getNpmEnvVar('chromedriver_filepath');
-        if (configuredfilePath) {
-          console.log('Using file: ', configuredfilePath);
-          downloadedFile = configuredfilePath;
-        } else {
-          if (useLegacyMethod)
-            await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
-          else
-            await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
-        }
-        this.extractDownload(extractDirectory, chromedriverBinaryFilePath, downloadedFile);
+    } else if (chromedriverVersion === 'LATEST') {
+      chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl);
+    } else {
+      const latestReleaseForVersionMatch = chromedriverVersion.match(/LATEST_(\d+)/);
+      if (latestReleaseForVersionMatch) {
+        chromedriverVersion = await this.getChromeDriverVersion(cdnUrl, legacyCdnUrl, parseInt(latestReleaseForVersionMatch[1]));
       }
-      const libPath = path.join(__dirname, 'lib', 'chromedriver');
-      await this.copyIntoPlace(tmpPath, libPath);
-      this.fixFilePermissions();
-      console.log('Done. ChromeDriver binary available at', helper.path);
-    } catch (err) {
-      console.error('ChromeDriver installation failed', err);
-      process.exit(1);
     }
+    let tmpPath = this.findSuitableTempDirectory(chromedriverVersion);
+    const extractDirectory = tmpPath;
+    const majorVersion = parseInt(chromedriverVersion.split('.')[0]);
+    const useLegacyMethod = majorVersion <= 114;
+    const platform = this.getPlatform(chromedriverVersion);
+    let downloadedFile = this.getDownloadFilePath(useLegacyMethod, tmpPath, platform);
+    if (!useLegacyMethod)
+      tmpPath = path.join(tmpPath, path.basename(downloadedFile, path.extname(downloadedFile)));
+    const chromedriverBinaryFileName = process.platform === 'win32' ? 'chromedriver.exe' : 'chromedriver';
+    const chromedriverBinaryFilePath = path.resolve(tmpPath, chromedriverBinaryFileName);
+    const chromedriverIsAvailable = await this.verifyIfChromedriverIsAvailableAndHasCorrectVersion(chromedriverVersion, chromedriverBinaryFilePath);
+    if (!chromedriverIsAvailable) {
+      console.log('Current existing ChromeDriver binary is unavailable, proceeding with download and extraction.');
+      const configuredfilePath = getNpmEnvVar('chromedriver_filepath');
+      if (configuredfilePath) {
+        console.log('Using file: ', configuredfilePath);
+        downloadedFile = configuredfilePath;
+      } else {
+        if (useLegacyMethod)
+          await this.downloadFileLegacy(legacyCdnUrl, downloadedFile, chromedriverVersion);
+        else
+          await this.downloadFile(cdnUrl, downloadedFile, chromedriverVersion, platform);
+      }
+      this.extractDownload(extractDirectory, chromedriverBinaryFilePath, downloadedFile);
+    }
+    const libPath = path.join(__dirname, 'lib', 'chromedriver');
+    await this.copyIntoPlace(tmpPath, libPath);
+    this.fixFilePermissions();
+    console.log('Done. ChromeDriver binary available at', helper.path);
   }
 
   /**
@@ -101,26 +96,23 @@ class Installer {
         // Check if --chromedriver_filepath is provided via env vars
         const configuredfilePath = getNpmEnvVar('chromedriver_filepath');
         if (!configuredfilePath) {
-          console.error(
-            'Error: RISC-V detected: No official Chromedriver binary is available for RISC-V 64-bit. ' +
+          throw new Error(
+            'RISC-V detected: No official Chromedriver binary is available for RISC-V 64-bit. ' +
             'Please provide a local Chromedriver binary using the --chromedriver_filepath option. ' +
             'Example: npm install chromedriver --chromedriver_filepath=/path/to/chromedriver ' +
             'You may need to build Chromedriver from source or obtain it from a third-party source.'
           );
-          process.exit(1);
         }
         // Return a placeholder platform; actual file will come from configuredfilePath
         return 'linux64'; // Compatible with downstream logic, though download is skipped
       } else {
-        console.error('Only Linux 64 bits supported.');
-        process.exit(1);
+        throw new Error('Only Linux 64 bits supported.');
       }
     } else if (thePlatform === 'darwin' || thePlatform === 'freebsd') {
       const osxPlatform = this.getMacOsRealArch(chromedriverVersion);
 
       if (!osxPlatform) {
-        console.error('Only Mac 64 bits supported.');
-        process.exit(1);
+        throw new Error('Only Mac 64 bits supported.');
       }
 
       return osxPlatform;
@@ -130,8 +122,7 @@ class Installer {
       }
       return (process.arch === 'x64') ? 'win64' : 'win32';
     }
-    console.error('Unexpected platform or architecture:', process.platform, process.arch);
-    process.exit(1);
+    throw new Error(`Unexpected platform or architecture: ${process.platform} ${process.arch}`);
   }
 
   /**
@@ -146,8 +137,7 @@ class Installer {
       ? `${cdnBinariesUrl}/${chromedriverVersion}/${platform}/${path.basename(downloadedFile)}`
       : await this.getDownloadUrl(cdnUrl, chromedriverVersion, platform);
     if (!url) {
-      console.error(`Download url could not be found for version ${chromedriverVersion} and platform '${platform}'`);
-      process.exit(1);
+      throw new Error(`Download url could not be found for version ${chromedriverVersion} and platform '${platform}'`);
     }
     console.log('Downloading from file: ', url);
     await this.requestBinary(this.getRequestOptions(url), downloadedFile);
@@ -284,8 +274,7 @@ class Installer {
         console.log(candidatePath, 'is not writable:', e.message);
       }
     }
-    console.error('Can not find a writable tmp directory, please report issue on https://github.com/giggio/chromedriver/issues/ with as much information as possible.');
-    process.exit(1);
+    throw new Error('Can not find a writable tmp directory, please report issue on https://github.com/giggio/chromedriver/issues/ with as much information as possible.');
   }
 
   getRequestOptions(downloadPath) {
@@ -406,8 +395,9 @@ class Installer {
           }
         }
       }
-      console.error(`Error with http(s) request:\n${error}\nError data:\n${errorData}`);
-      process.exit(1);
+      // with the axios error as the cause, logging this error would print the whole request and response
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error(`Error with http(s) request:\n${error}\nError data:\n${errorData}`);
     }
     let count = 0;
     let notifiedCount = 0;
@@ -439,8 +429,7 @@ class Installer {
       // without keeping the original permissions every file is extracted as 0666, writable by any user
       new AdmZip(path.resolve(downloadedFile)).extractAllTo(dirToExtractTo, true, true);
     } catch (error) {
-      console.error('Error extracting archive: ' + error);
-      process.exit(1);
+      throw new Error('Error extracting archive: ' + error, { cause: error });
     }
   }
 
@@ -508,8 +497,7 @@ class Installer {
 
       // When run with `-in`, the return code is 0 even if there is no `sysctl.proc_translated`
       if (proc.status) {
-        console.error('Unexpected return code from sysctl: ' + proc.status);
-        process.exit(1);
+        throw new Error('Unexpected return code from sysctl: ' + proc.status);
       }
 
       // If there is no `sysctl.proc_translated` (i.e. not rosetta) then nothing is printed to
@@ -546,7 +534,16 @@ class Deferred {
   }
 }
 
+async function runFromCommandLine() {
+  try {
+    await new Installer().install();
+  } catch (err) {
+    console.error('ChromeDriver installation failed', err);
+    process.exit(1);
+  }
+}
+
 if (require.main === module)
-  new Installer().install();
+  runFromCommandLine();
 else if (process.env.NODE_ENV === 'test')
   module.exports = Installer;
